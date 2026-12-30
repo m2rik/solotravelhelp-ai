@@ -1,0 +1,51 @@
+name: CI - Tests & Safety Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run unit tests (Vitest)
+        run: npm run test:unit
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase & run pgTAP RLS tests
+        run: |
+          supabase start
+          supabase db reset
+          supabase test db
+
+      - name: Build Next.js app
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://e2e-mock.supabase.local
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-mock-anon-key
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://e2e-mock.supabase.local
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-mock-anon-key
+        run: npm run test:e2e
